@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Before You Ride: alert page</title>
+<meta name="claude:search" content="A traffic alert simulator for west Hyderabad. Someone enters a police alert about a closed or slow road, and the page messages only the sample bike and car commuters it affects who have not set off yet. Phones stay silent on the move, and it marks the junction where a sign board or officer would help people already riding. It has a blue road-sign style map, a clock to play, an alert form and a phone preview. Also a rerouting demo or road closure notifier.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+<p class="nav"><a href="index.html">Rider page</a></p>
+<h1>Report a blocked road</h1>
+<p>For traffic police, or whoever is testing. Enter a blocked road and see which sample commuters get told before they set off. In this demo, alerts reach the rider page only in this same browser.</p>
+</div></header>
+
+<main>
+<div class="sign"><div class="top">
+  <section aria-label="Map">
+    <p class="key" id="key"></p>
+    <svg id="map" role="group" aria-label="Diagram of main roads in west Hyderabad with commuters on them"></svg>
+    <p class="credit">Road shapes and distances © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
+    <div class="time">
+      <output id="clock" for="now"></output>
+      <button id="play" type="button">Play</button>
+      <input id="now" type="range" min="475" max="630" step="1" aria-label="Time of day">
+    </div>
+  </section>
+  <section class="panel" aria-labelledby="ha">
+    <div id="live" hidden>
+      <h2>Live traffic</h2>
+      <button type="button" id="check">Check roads now</button>
+      <p class="note" id="livenote" role="status"></p>
+      <ul id="found" aria-label="Suggested alerts"></ul>
+    </div>
+    <h2 id="ha">New alert</h2>
+    <label>Alert text <textarea id="text" rows="3"></textarea></label>
+    <div class="row pre" id="pre" aria-label="Sample alerts"></div>
+    <label>Where <select id="place"></select></label>
+    <div class="two">
+      <label>Direction <select id="way"></select></label>
+      <label>Who it affects <select id="who"><option value="all">Everyone</option><option value="bike">Bikes only</option><option value="car">Cars only</option></select></label>
+    </div>
+    <div class="two">
+      <label>Road is <select id="level"><option value="">Choose</option><option value="closed">Closed</option><option value="slow">Slow</option></select></label>
+      <label>Expected for <select id="mins"></select></label>
+    </div>
+    <p class="note" id="note" role="status"></p>
+    <button class="main" id="send" type="button">Send alert</button>
+    <ul id="alerts" aria-label="Alerts sent"></ul>
+  </section>
+</div></div>
+
+<div class="wrap low">
+  <section aria-labelledby="hw">
+    <h2 id="hw">Told before leaving</h2>
+    <p class="big" id="count"></p>
+    <p class="note" id="sum" role="status"></p>
+    <div class="list" id="warned"></div>
+    <h2 id="hr" style="margin-top:32px">Already on the road</h2>
+    <p class="note">Affected, but not messaged while moving.</p>
+    <p class="board" id="board"></p>
+    <div class="list" id="road"></div>
+  </section>
+  <section aria-labelledby="hp">
+    <h2 id="hp" style="text-align:center;margin-bottom:14px"></h2>
+    <div class="phone"><div class="screen" id="screen"></div></div>
+  </section>
+  <section aria-labelledby="hn">
+    <h2 id="hn">Left alone</h2>
+    <p class="note">These people get no message, for the reason shown.</p>
+    <div class="list" id="quiet"></div>
+  </section>
+</div>
+
+<div class="wrap"><details>
+  <summary>How the estimates work</summary>
+  <ul>
+    <li>The map shows 21 junctions and the main roads between them. Positions, shapes and distances come from OpenStreetMap, measured separately in each direction. Smaller roads are left out.</li>
+    <li>Travel time is that distance divided by an assumed rush-hour speed for each road. It isn’t live traffic.</li>
+    <li>A slow road is assumed to take three times as long by car and one and a half times as long by bike. A closed road means waiting until it is expected to open, for both. Expressways that ban two-wheelers are left out for everyone. Other two-wheeler bans count only if OpenStreetMap has them.</li>
+    <li>An alert can be for everyone, bikes only or cars only. Anyone it doesn’t apply to gets no message and keeps their route.</li>
+    <li>A phone message goes out 10 minutes before someone’s usual leaving time, or at once if they leave sooner. After they set off, their phone stays silent, even if the road clears.</li>
+    <li>Another road is suggested only when it saves at least 3 minutes. If no road is quicker and the delay is under 5 minutes, no message is sent.</li>
+    <li>The board or officer goes at the junction where the most people already on the road could still turn off and save time. It is assumed to take 5 minutes to set up. The demo marks the place but doesn’t assume anyone follows it.</li>
+    <li>Each person sent onto a detour makes it look 5% slower for the next one, so everyone isn’t sent down the same road.</li>
+    <li>The simulation assumes everyone told before leaving follows the suggestion. No real messages are sent.</li>
+  </ul>
+</details></div>
+</main>
+
+<script src="roads-data.js"></script>
+<script src="engine.js"></script>
+<script>
+{
+const E = Engine, $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const SAMPLES = [
+  ['Pipeline work', 'Road closed from Mindspace towards Biodiversity junction due to pipeline work for 1 hour. Please plan your travel.'],
+  ['Breakdown', 'Vehicle breakdown on Durgam Cheruvu Cable Bridge towards Inorbit. Slow movement for 45 minutes.'],
+  ['Waterlogging', 'Waterlogging at Gachibowli junction. Traffic moving slowly for 90 minutes.'],
+  ['Bikes only', 'Two-wheelers not allowed from Shaikpet to Tolichowki, both sides, for 90 minutes.'],
+  ['Procession', 'Shaikpet to Tolichowki blocked on both sides for a procession, 2 hours. Please use Film Nagar Road.']
+];
+const DURATIONS = [15, 30, 45, 60, 90, 120, 180];
+let S = {
+  now: 511, sel: 1, view: 1, nextId: 2,
+  events: E.SAMPLE.map(e => ({ ...e })),
+  form: { text: SAMPLES[1][1], place: '', way: 'both', level: '', mins: 60, who: 'all' }
+};
+let R, timer = null;
+const span = m => m < 60 ? m + ' min' : m % 60 ? Math.floor(m / 60) + ' hr ' + m % 60 + ' min' : m / 60 + ' hr';
+const alertsNow = () => S.events.filter(e => e.type === 'alert' && e.t <= S.now);
+const current = () => alertsNow().find(e => e.id === S.view) || alertsNow().at(-1);
+const cleared = id => S.events.find(e => e.type === 'clear' && e.alert === id && e.t <= S.now);
+const wayText = (place, way) => {
+  if (place[0] === 'n') return 'all approaches';
+  const p = E.placePath(place), n = i => E.node[p.at(i)].name;
+  return way === 'both' ? 'both directions' : way === 'ab' ? 'towards ' + n(-1) : 'towards ' + n(0);
+};
+
+// ---- Alert form ----
+function fillForm() {
+  const f = S.form;
+  const roads = E.ROADS.map(r => ['r:' + r.i, r.name + ' (' + E.node[r.a].name + '–' + E.node[r.b].name + ')']).sort((a, b) => a[1].localeCompare(b[1]));
+  const spots = E.NODES.map(n => ['n:' + n.id, n.name + ' junction']).sort((a, b) => a[1].localeCompare(b[1]));
+  const opt = ([v, t]) => `<option value="${v}">${esc(t)}</option>`;
+  $('place').innerHTML = '<option value="">Choose a road or junction</option>' +
+    (f.place[0] === 'p' ? opt([f.place, E.placeName(f.place)]) : '') +
+    `<optgroup label="Roads">${roads.map(opt).join('')}</optgroup><optgroup label="Junctions">${spots.map(opt).join('')}</optgroup>`;
+  const road = f.place && f.place[0] !== 'n';
+  $('way').innerHTML = (road ? ['both', 'ab', 'ba'] : ['both']).map(w => {
+    const t = f.place ? wayText(f.place, w) : 'both directions';
+    return opt([w, t[0].toUpperCase() + t.slice(1)]);
+  }).join('');
+  if (!road) f.way = 'both';
+  $('way').disabled = !road;
+  $('mins').innerHTML = [...new Set([...DURATIONS, f.mins])].sort((a, b) => a - b).map(m => opt([m, span(m)])).join('');
+  if ($('text').value !== f.text) $('text').value = f.text;
+  f.who = f.who || 'all';
+  for (const k of ['place', 'way', 'level', 'mins', 'who']) $(k).value = f[k];
+  $('send').disabled = !f.place || !f.level;
+}
+function note(t, bad) { $('note').textContent = t; $('note').className = 'note' + (bad ? ' bad' : ''); }
+function read() {
+  const f = S.form, a = E.readAlert(f.text, S.now);
+  f.place = a.place || ''; f.way = a.way; f.level = a.level || ''; f.mins = a.mins || 60; f.who = a.who;
+  fillForm();
+  const miss = [!a.place && 'the road', !a.level && 'whether it is closed or slow'].filter(Boolean);
+  if (!f.text.trim()) note('Type or paste an alert, or tap a road on the map.');
+  else if (miss.length) note('Couldn’t tell ' + miss.join(' or ') + ' from the text. Choose it above.', true);
+  else note('Filled in from the text. Check it before sending.' + (a.mins ? '' : ' No duration was given, so 1 hr is assumed.'));
+}
+
+// ---- Map ----
+const svg = $('map');
+let pt = {}, geo = {}, tag = {}, laidOut = '';   // junctions, road shapes and name labels in screen pixels
+function layout() {
+  const W = svg.clientWidth, H = svg.clientHeight, all = Object.keys(E.links).flatMap(E.shape), lat = all.map(p => p[0]), lon = all.map(p => p[1]);
+  if (laidOut === W + 'x' + H) return;
+  laidOut = W + 'x' + H;
+  const x0 = Math.min(...lon), x1 = Math.max(...lon), y0 = Math.min(...lat), y1 = Math.max(...lat);
+  const L = W < 500 ? 24 : 60, Rr = W < 500 ? 24 : 46, Tp = 26, B = 36;
+  const put = ([la, lo]) => [L + (lo - x0) / (x1 - x0) * (W - L - Rr), Tp + (y1 - la) / (y1 - y0) * (H - Tp - B)];
+  for (const n of E.NODES) pt[n.id] = put([n.lat, n.lon]);
+  for (const l in E.links) geo[l] = E.shape(l).map(put);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  placeNames(W, H);
+}
+// Put each junction name on the side with the most room: clear of other names and junctions, then of roads.
+const hits = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+const boxAt = (x, y, end, w) => { const l = end === 'end' ? x - w : end === 'middle' ? x - w / 2 : x; return [l - 2, y - 12, l + w + 2, y + 4]; };
+const SIDES = { l: [-11, 4, 'end'], r: [11, 4, 'start'], a: [0, -12, 'middle'], b: [0, 22, 'middle'], ar: [8, -10, 'start'], br: [8, 19, 'start'], al: [-8, -10, 'end'], bl: [-8, 19, 'end'] };
+function placeNames(W, H) {
+  const dots = Object.keys(geo).flatMap(l => Array.from({ length: 40 }, (_, i) => lane(l, i / 39, 0))), placed = [];
+  tag = {};
+  const crowd = n => E.NODES.filter(m => Math.hypot(pt[m.id][0] - pt[n.id][0], pt[m.id][1] - pt[n.id][1]) < 60).length;
+  for (const n of [...E.NODES].sort((a, b) => crowd(b) - crowd(a))) {
+    const [x, y] = pt[n.id], w = n.name.length * 7.3;
+    let best = null;
+    for (const k in SIDES) {
+      let [dx, dy, end] = SIDES[k], b = boxAt(x + dx, y + dy, end, w);
+      if (end === 'middle') { dx += Math.max(0, 2 - b[0]) - Math.max(0, b[2] - W + 2); b = boxAt(x + dx, y + dy, end, w); }   // nudge in from the edge
+      if (b[0] < 0 || b[2] > W || b[1] < 0 || b[3] > H) continue;
+      const cost = placed.filter(o => hits(o, b)).length * 1000 + E.NODES.filter(m => m !== n && hits([pt[m.id][0] - 11, pt[m.id][1] - 9, pt[m.id][0] + 11, pt[m.id][1] + 9], b)).length * 300 +
+        dots.filter(d => hits([d[0] - 3, d[1] - 3, d[0] + 3, d[1] + 3], b)).length * 3 + (k === n.side ? 0 : 4);
+      if (!best || cost < best.cost) best = { cost, x: x + dx, y: y + dy, end, b };
+    }
+    // No room at all (small phones): leave the name off rather than print it over another one or beside the wrong junction.
+    if (best && best.cost < 300) { tag[n.id] = best; placed.push(best.b); }
+  }
+}
+// Vehicles in India keep left, so each direction is drawn on its own side of the road.
+function lane(l, f, off) {
+  const g = geo[l], len = g.slice(1).map((p, i) => Math.hypot(p[0] - g[i][0], p[1] - g[i][1]));
+  let d = f * len.reduce((a, b) => a + b, 0), i = 0;
+  while (i < len.length - 1 && d > len[i]) d -= len[i++];
+  const [x1, y1] = g[i], [x2, y2] = g[i + 1], n = len[i] || 1;
+  return [x1 + (x2 - x1) * d / n + (y2 - y1) / n * off, y1 + (y2 - y1) * d / n - (x2 - x1) / n * off];
+}
+const pts = a => a.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+const line = path => pts(E.pairs(path).flatMap(l => geo[l]));
+function draw() {
+  if (!svg.clientWidth) return;
+  layout();
+  const p = R.plans[S.sel], m = lastMsg(S.sel), moved = m && m.after.join() !== p.usual.join();
+  let h = '<g fill="none" stroke="var(--road)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">' +
+    Object.keys(E.links).map(l => `<polyline points="${pts(geo[l])}"/>`).join('') + '</g>';
+  h += `<polyline points="${line(p.usual)}" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round" ${moved ? 'stroke-dasharray="3 8" stroke-linecap="round"' : ''}/>`;
+  if (moved) h += `<polyline points="${line(p.path)}" fill="none" stroke="var(--go)" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`;
+  for (const j of R.jams) if (S.now < j.end) for (const l of j.links) {
+    const p = pts(Array.from({ length: 25 }, (_, i) => lane(l, .12 + .76 * i / 24, 5)));
+    h += `<polyline points="${p}" fill="none" stroke="#fff" stroke-width="10"/><polyline points="${p}" fill="none" stroke="var(--stop)" stroke-width="7" ${j.level === 'slow' ? 'stroke-dasharray="7 5"' : ''}/>`;
+  }
+  h += E.NODES.map(n => {
+    const [x, y] = pt[n.id], t = tag[n.id];
+    return `<circle cx="${x}" cy="${y}" r="5" fill="var(--sign)" stroke="#fff" stroke-width="2.5"><title>${n.name}</title></circle>` +
+      (t ? `<text class="name" x="${t.x}" y="${t.y}" text-anchor="${t.end}" stroke="var(--sign)" stroke-width="4" paint-order="stroke">${n.name}</text>` : '');
+  }).join('');
+  h += Object.keys(E.links).map(l => `<polyline class="hit" fill="none" data-road="${E.links[l].i}" points="${pts(geo[l])}"><title>${esc(E.links[l].name)}</title></polyline>`).join('');
+  const b = board();
+  if (b) {
+    const [x, y] = pt[b.node];
+    h += `<g pointer-events="none"><path d="M${x} ${y}V${y - 26}" stroke="#fff" stroke-width="3"/><rect x="${x - 27}" y="${y - 48}" width="54" height="24" rx="4" fill="var(--go)" stroke="#10233a" stroke-width="2"/><text x="${x}" y="${y - 31}" text-anchor="middle" style="fill:#10233a;font-weight:800">Board</text></g>`;
+  }
+  const order = E.PEOPLE.map(q => q.id).sort((a, b) => (a === S.sel) - (b === S.sel));
+  for (const id of order) {
+    const pl = R.plans[id], pos = E.locate(pl, S.now);
+    if (pos.state !== 'driving' && id !== S.sel) continue;
+    const last = pl.path.length - 1, i = Math.min(pos.i, last - 1);
+    const [x, y] = lane(pl.path[i] + '>' + pl.path[i + 1], pos.state === 'arrived' ? 1 : pos.f, 8);
+    const sel = id === S.sel, z = sel ? 9 : 6;
+    const look = `fill="${lastMsg(id) ? 'var(--go)' : onRoad(id) ? 'var(--stop)' : '#fff'}" stroke="${onRoad(id) && !lastMsg(id) ? '#fff' : '#10233a'}" stroke-width="${sel ? 3 : 1.5}"`;
+    h += `<g class="dot" data-id="${id}"><circle cx="${x}" cy="${y}" r="15" fill="transparent"/>${E.PEOPLE[id].by === 'bike' ? `<circle cx="${x}" cy="${y}" r="${z}" ${look}/>` : `<rect x="${x - z}" y="${y - z}" width="${2 * z}" height="${2 * z}" rx="2" ${look}/>`}<title>${E.PEOPLE[id].name}</title></g>`;
+    if (sel) {
+      // The person's name goes where it covers the fewest junction names and not the board.
+      const w = E.PEOPLE[id].name.length * 9, taken = Object.values(tag).map(t => t.b);
+      if (b) taken.push([pt[b.node][0] - 29, pt[b.node][1] - 50, pt[b.node][0] + 29, pt[b.node][1] - 22]);
+      const spots = [[0, -14, 'middle'], [0, 26, 'middle'], [-14, 5, 'end'], [14, 5, 'start']].map(([dx, dy, end]) => {
+        const q = boxAt(x + dx, y + dy, end, w);
+        return { x: x + dx, y: y + dy, end, cost: taken.filter(o => hits(o, q)).length + (q[0] < 0 || q[2] > svg.clientWidth || q[3] > svg.clientHeight ? 5 : 0) };
+      });
+      const at = spots.reduce((m, q) => q.cost < m.cost ? q : m);
+      h += `<text x="${at.x}" y="${at.y}" text-anchor="${at.end}" style="font-weight:800;font-size:15px;fill:var(--go)" stroke="#10233a" stroke-width="5" paint-order="stroke">${E.PEOPLE[id].name}</text>`;
+    }
+  }
+  svg.innerHTML = h;
+}
+
+// ---- People ----
+const lastMsg = id => R.messages.filter(m => m.id === id).at(-1);
+const trip = p => (p.by === 'bike' ? 'Bike' : 'Car') + ', ' + E.node[p.from].name + ' to ' + E.node[p.to].name;
+const moving = p => p.by === 'bike' ? 'riding' : 'driving';
+const active = e => !cleared(e.id) && S.now < e.t + e.mins;
+// The alert still running that affects this person on the road, if any.
+const onRoad = id => alertsNow().find(e => active(e) && R.results[e.id][id].kind === 'road' && E.locate(R.plans[id], S.now).state === 'driving');
+// Where a board would help for the alert being shown, while someone has yet to reach it.
+const passes = (id, n) => { const pl = R.plans[id], i = pl.path.indexOf(n); return i >= 0 && pl.at[i] > S.now; };
+const board = () => { const e = current(), b = e && active(e) && R.boards[e.id]; return b && b.ids.some(id => passes(id, b.node)) ? b : null; };
+const personBtn = (id, sub, side) => `<button type="button" data-id="${id}" aria-pressed="${id === S.sel}"><b>${E.PEOPLE[id].name}</b><span>${esc(sub)}</span>${side ? `<i>${esc(side)}</i>` : ''}</button>`;
+const many = n => n + (n === 1 ? ' person' : ' people');
+function people() {
+  const ev = current(), rows = ev ? R.results[ev.id] : [], of = (...k) => rows.filter(r => k.includes(r.kind));
+  const told = of('reroute', 'stay'), due = of('due'), road = of('road'), quiet = of('none'), re = of('reroute');
+  $('count').innerHTML = `${told.length} <small>of ${E.PEOPLE.length} people${due.length ? ', ' + due.length + ' more to come' : ''}</small>`;
+  const saved = Math.round(re.reduce((s, r) => s + r.saving, 0));
+  const back = ev ? R.messages.filter(m => m.kind === 'clear' && m.alert === ev.id).length : 0;
+  $('sum').textContent = !ev ? 'No alert has been sent yet at this time.' : !told.length && !due.length ? 'Nobody still at home is affected by this alert.' :
+    [re.length && `${re.length} given another road, saving about ${saved} minutes ${re.length > 1 ? 'between them ' : ''}compared with waiting in the jam.`,
+      told.length > re.length && `${told.length - re.length} told to expect a delay, as no other road is quicker.`,
+      due.length && `${due.length} will be told 10 minutes before leaving.`,
+      back && `${back} told the road is clear.`].filter(Boolean).join(' ');
+  $('warned').innerHTML = [...told, ...due].map(r => personBtn(r.id, trip(E.PEOPLE[r.id]), r.kind === 'due' ? 'At ' + E.clock(r.at) : r.kind === 'reroute' ? '−' + Math.round(r.saving) + ' min' : 'Delay')).join('');
+
+  const b = board(), had = ev && R.boards[ev.id];
+  $('board').textContent = b ? `Put a sign board or officer at ${E.node[b.node].name}. ${b.ids.length} of the ${many(road.length)} already on the road could still turn off there${b.ids.length > 1 ? ', saving about ' + Math.round(b.saving) + ' minutes between them' : ' and save about ' + Math.round(b.saving) + ' minutes'}.` :
+    !road.length || !active(ev) ? '' : had ? `Everyone a board at ${E.node[had.node].name} could have helped has now passed it.` : 'No junction would help: nobody already on the road has a quicker way that a board could be set up for in time.';
+  $('road').innerHTML = road.length ? road.map(r => personBtn(r.id, trip(E.PEOPLE[r.id]) + '. Not messaged, already ' + moving(E.PEOPLE[r.id]) + (r.stuck ? ' on that road' : ''), b && b.ids.includes(r.id) ? 'Board helps' : '')).join('') : '<p class="note">Nobody affected.</p>';
+  $('quiet').innerHTML = (ev ? quiet.map(r => [r.id, r.why]) : E.PEOPLE.map(p => [p.id, 'No alert yet'])).map(([id, w]) => personBtn(id, trip(E.PEOPLE[id]) + '. ' + w)).join('');
+
+  const p = E.PEOPLE[S.sel], pl = R.plans[S.sel], m = lastMsg(S.sel), pos = E.locate(pl, S.now), hit = onRoad(S.sel);
+  $('hp').textContent = p.name + '’s phone';
+  const where = pos.state === 'home' ? 'Leaves ' + E.node[p.from].name + ' at ' + E.clock(pl.at[0]) : pos.state === 'arrived' ? 'Reached ' + E.node[p.to].name + ' at ' + E.clock(pl.at.at(-1)) : 'Silent while ' + moving(p);
+  let card = '';
+  if (m) {
+    const w = E.wording(m, S.events.find(e => e.id === m.alert && e.type === 'alert'));
+    card = `<div class="msg${m.kind === 'clear' ? ' ok' : ''}"><small>${pos.state === 'home' ? 'Route alert, ' + E.clock(m.t) : 'Read before leaving, ' + E.clock(m.t)}</small><h3>${esc(w.title)}</h3><p>${esc(w.body)}</p><p>${esc(w.full)}</p><p><strong>${esc(w.foot)}</strong></p></div>`;
+  } else if (hit) card = `<p class="quietnote">${esc(E.placeName(hit.place))} is ${hit.level} on this route, but no message is sent while ${moving(p)}.</p>`;
+  else {
+    const wait = alertsNow().map(e => R.results[e.id][S.sel]).find(r => r.kind === 'due');
+    card = `<p class="quietnote">${wait ? 'A route alert will arrive at ' + E.clock(wait.at) + '.' : 'No alert for this route.'}</p>`;
+  }
+  $('screen').innerHTML = `<time>${E.clock(S.now).replace(/ .m/, '')}</time><p style="text-align:center">${esc(where)}</p>${card}`;
+  $('key').textContent = (m && m.after.join() !== pl.usual.join() ? `${p.name}’s usual route is dotted white, the new one yellow. ` : `${p.name}’s route is white. `) +
+    'Round dots are bikes, square are cars. Yellow: told before leaving. Red: affected but already moving.';
+}
+function alertList() {
+  $('alerts').innerHTML = [...alertsNow()].reverse().map(e => {
+    const c = cleared(e.id), over = !c && S.now >= e.t + e.mins;
+    const state = c ? 'cleared ' + E.clock(c.t) : over ? 'ended ' + E.clock(e.t + e.mins) : 'until about ' + E.clock(e.t + e.mins);
+    return `<li><div><b>${esc(E.placeName(e.place))}</b> ${e.level}${e.who === 'bike' ? ', bikes only' : e.who === 'car' ? ', cars only' : ''}<br><span class="note">${esc(wayText(e.place, e.way))}, sent ${E.clock(e.t)}, ${state}</span></div>
+      <div class="row">${!c && !over ? `<button type="button" data-clear="${e.id}">Road clear</button>` : ''}<button type="button" data-del="${e.id}">Remove</button>${alertsNow().length > 1 && current().id !== e.id ? `<button type="button" data-view="${e.id}">Show</button>` : ''}</div></li>`;
+  }).join('');
+}
+function render() {
+  R = E.run(S.events, S.now);
+  $('clock').textContent = E.clock(S.now);
+  $('now').value = S.now;
+  $('now').setAttribute('aria-valuetext', E.clock(S.now));
+  // Keep keyboard focus on the same person when the lists are redrawn.
+  const a = document.activeElement, keep = a?.closest('.list') && a.dataset.id;
+  people(); alertList(); draw();
+  if (keep) document.querySelector(`.list [data-id="${keep}"]`)?.focus({ preventScroll: true });
+  try { localStorage.setItem('byr-alerts', JSON.stringify(S.events)); } catch (e) { /* private browsing: the rider page keeps its sample alert */ }
+  window.claude?.hot?.snapshot?.(() => S);
+}
+function stop() { clearInterval(timer); timer = null; $('play').textContent = 'Play'; }
+
+// ---- Events ----
+$('pre').innerHTML = SAMPLES.map((s, i) => `<button type="button" data-s="${i}">${s[0]}</button>`).join('');
+$('pre').onclick = e => { const i = e.target.dataset.s; if (i) { S.form.text = SAMPLES[i][1]; read(); } };
+$('text').oninput = e => { S.form.text = e.target.value; read(); };
+for (const k of ['place', 'way', 'level', 'mins', 'who']) $(k).onchange = e => { S.form[k] = k === 'mins' ? +e.target.value : e.target.value; if (k === 'place') S.form.way = 'both'; fillForm(); note(''); };
+$('send').onclick = () => {
+  const { place, way, level, mins, who } = S.form, id = S.nextId++;
+  S.events.push({ id, t: S.now, type: 'alert', place, way, level, mins, who });
+  S.view = id;
+  R = E.run(S.events, S.now);
+  const c = k => R.results[id].filter(r => k.includes(r.kind)), told = c(['reroute', 'stay']), due = c(['due']), road = c(['road']);
+  const first = [...told, ...due, ...road][0];
+  if (first) S.sel = first.id;
+  note(first ? `${told.length} told now, ${due.length} to be told before leaving, ${road.length} already on the road.` : 'Sent. Nobody in the sample is affected, so no messages will go out.');
+  render();
+};
+$('alerts').onclick = e => {
+  const d = e.target.dataset;
+  if (d.clear) { S.events.push({ t: S.now, type: 'clear', alert: +d.clear }); S.view = +d.clear; }
+  else if (d.del) S.events = S.events.filter(x => x.id !== +d.del && x.alert !== +d.del);
+  else if (d.view) S.view = +d.view;
+  else return;
+  render();
+};
+
+// ---- Live traffic: only when the page is opened through server.js on this computer ----
+let found = [];
+const suggestion = f => `${E.placeName(f.place)} is ${f.level === 'closed' ? 'closed' : 'moving slowly'} ${wayText(f.place, f.way)}`;
+async function liveTraffic() {
+  if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+  try {
+    const r = await fetch('api/traffic'), d = r.ok && await r.json();
+    if (!d) return;
+    $('live').hidden = false;
+    $('livenote').textContent = d.sample ? 'Uses made-up sample traffic.' : d.ready ? 'Asks TomTom how fast each road is moving.' : 'Needs a TomTom key. Paste it into the .env file after TOMTOM_KEY= and save.';
+  } catch (e) { /* opened without server.js */ }
+}
+$('check').onclick = async () => {
+  $('check').disabled = true;
+  $('livenote').textContent = 'Checking roads…';
+  try {
+    const d = await (await fetch('api/traffic', { method: 'POST' })).json(), at = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+    if (d.error) $('livenote').textContent = d.error;
+    else {
+      found = d.slow;
+      const missing = d.total - d.read;
+      $('livenote').textContent = (d.sample ? 'Made-up sample traffic. ' : `Checked at ${at}. Traffic data © TomTom. `) +
+        (!d.read ? 'No usable readings came back, so this says nothing about the roads.' : (found.length ? `${found.length} to look at. ` : 'No road is unusually slow. ') + (missing ? `No reliable reading for ${missing} of ${d.total} road directions.` : ''));
+      $('found').innerHTML = found.map((f, i) => `<li><div><b>${esc(E.placeName(f.place))}</b> ${f.level}<br><span class="note">${esc(wayText(f.place, f.way))}${f.level === 'slow' ? `, ${f.speed} km/h, usually about ${f.usual}` : ''}</span></div><div class="row"><button type="button" data-use="${i}">Use this</button></div></li>`).join('');
+    }
+  } catch (e) { $('livenote').textContent = 'The local server has stopped. Run node server.js again.'; }
+  $('check').disabled = false;
+};
+$('found').onclick = e => {
+  const f = found[e.target.dataset.use];
+  if (!f) return;
+  Object.assign(S.form, { text: suggestion(f) + '.', place: f.place, way: f.way, level: f.level, mins: f.level === 'closed' ? 60 : 30, who: 'all' });
+  fillForm();
+  note('Filled in from live traffic. The time is a guess, so check everything before sending.');
+  $('text').scrollIntoView({ block: 'center' });
+};
+liveTraffic();
+const pick = e => { const b = e.target.closest('[data-id]'); if (b) { S.sel = +b.dataset.id; render(); } };
+$('warned').onclick = $('road').onclick = $('quiet').onclick = pick;
+svg.onpointerdown = e => {   // pointerdown, because the drawing is replaced every tick while playing
+  const r = e.target.closest('[data-road]');
+  if (r) { S.form.place = 'r:' + r.dataset.road; S.form.way = 'both'; fillForm(); note(E.placeName(S.form.place) + ' chosen from the map.'); }
+  else pick(e);
+};
+$('now').oninput = e => { stop(); S.now = +e.target.value; render(); };
+$('play').onclick = () => {
+  if (timer) return stop();
+  if (S.now >= 630) S.now = 475;
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { S.now++; render(); if (S.now >= 630) stop(); }, 350);
+};
+// Pick up the alerts left from last time, unless they no longer fit the road list.
+try {
+  const old = JSON.parse(localStorage.getItem('byr-alerts'));
+  if (Array.isArray(old)) { E.run(old, 1440); S.events = old; S.nextId = Math.max(0, ...old.map(e => e.id || 0)) + 1; S.view = S.nextId - 1; }
+} catch (e) { /* start with the sample */ }
+const start = d => { if (d && d.events) S = d; fillForm(); if (!S.form.place) read(); render(); const ro = new ResizeObserver(draw); ro.observe(svg); };
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>

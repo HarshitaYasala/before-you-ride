@@ -76,7 +76,7 @@ flowchart TD
 | Approval | Check the form, press Send | Officer accounts and a record of who sent what |
 | Matcher | 24 invented people | Saved routes from the database |
 | Departure scheduler | Simulated clock | Jobs in pg-boss |
-| Route finder | 21 junctions, assumed speeds | Calls to Valhalla |
+| Route finder | 21 junctions, real distances, assumed speeds | Calls to Valhalla |
 | Detour balancer | 5% slower per person sent | Tuning with real road capacity |
 | Board finder | Works on sample people | Same rules, only counts shown to police |
 | Message writer | English | More languages |

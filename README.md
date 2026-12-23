@@ -2,7 +2,7 @@
 
 Tells bike riders and drivers about closed or slow roads before they set off, then stays silent while they ride.
 
-**This is a demo.** The commuters and alerts are invented, junction positions are approximate and travel times are estimates. No real messages are sent. Don't use it to plan a real trip. It is not connected to any police service.
+**This is a demo.** The roads are real, but the commuters and alerts are invented and travel times are estimates. No real messages are sent. Don't use it to plan a real trip. It is not connected to any police service.
 
 ## The problem
 
@@ -21,24 +21,47 @@ Traffic police announce closures, but few people see them in time. Many people i
 
 Open `index.html` in a browser. There is nothing to install.
 
+- **Rider page** (`index.html`): enter a trip and see whether the way is clear.
+- **Alert page** (`alerts.html`): enter a blocked road. In this demo, the rider page sees it only in the same browser.
+
 Run the tests with Node.js 20 or later:
 
 ```
 node --test test.js
 ```
 
+## Live traffic (on your own computer)
+
+1. Make a free key at [developer.tomtom.com](https://developer.tomtom.com).
+2. Put it in a file named `.env`, as `TOMTOM_KEY=your-key`. Never commit or share this file.
+3. Run `node server.js` and open http://localhost:8000/alerts.html.
+
+**Check roads now** suggests alerts for roads that are closed or moving at half their usual speed or less. A person checks each one before sending. To try it without a key, run `node server.js --sample`.
+
+TomTom's free plan is for testing only, and its results may not be saved, so live traffic is not part of the public demo.
+
 ## Files
 
 | File | What it is |
 |---|---|
-| `index.html` | The screen: map, alert form, phone preview |
-| `engine.js` | Roads, sample commuters, alert reading, matching and routing |
+| `index.html` | Rider page: enter a trip, get one clear answer |
+| `alerts.html` | Alert page: alert form, map, sample commuters |
+| `style.css` | How both pages look |
+| `roads-data.js` | Real junction positions, distances and road shapes. Made by the tool below |
+| `tools/build-roads.js` | Rebuilds `roads-data.js` from OpenStreetMap: `node tools/build-roads.js` |
+| `engine.js` | Sample commuters, alert reading, matching and routing |
+| `traffic.js` | Asks TomTom for road speeds and picks out slow or closed roads |
+| `server.js` | Runs the demo on your computer and keeps the key private |
 | `test.js` | Checks, including that nobody is messaged after setting off |
 | `ARCHITECTURE.md` | Diagrams and the proposed technology |
 
 ## Not built yet
 
-- Real road data, including where two-wheelers aren't allowed
+- Smaller roads, live traffic for the public, and a checked list of where two-wheelers aren't allowed
 - Sign-up, saved routes and a commuter app that detects movement
 - Real phone alerts
 - Alerts in Telugu, Hindi and Urdu
+
+## Map data
+
+Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database Licence.

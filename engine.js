@@ -10,32 +10,34 @@ const Engine = (() => {
   const MIN_DELAY = 5;      // with no better road, a delay shorter than this isn't worth a message
   const BOARD_LEAD = 5;     // minutes assumed to get a board or officer working at a junction
   const LOAD = 0.05;        // each commuter sent onto a detour adds 5% to its time, so detours get shared out
-  const WINDING = 1.25;     // road distance / straight-line distance
 
-  // ---- Junctions: id, name, lat, lon (approximate), label side, words that identify it in an alert ----
+  // Real positions, distances and road shapes, from OpenStreetMap (see tools/build-roads.js).
+  const DATA = typeof RoadData !== 'undefined' ? RoadData : require('./roads-data.js');
+
+  // ---- Junctions: id, name, label side on the map, words that identify it in an alert ----
   const NODES = [
-    ['miy', 'Miyapur', 17.4965, 78.3575, 'l', ['miyapur']],
-    ['jnt', 'JNTU', 17.4980, 78.3890, 'r', ['jntu', 'kphb', 'kukatpally']],
-    ['haf', 'Hafeezpet', 17.4815, 78.3610, 'l', ['hafeezpet']],
-    ['kot', 'Kothaguda', 17.4610, 78.3650, 'l', ['kothaguda', 'kondapur']],
-    ['cyb', 'Cyber Towers', 17.4515, 78.3800, 'l', ['cyber towers', 'cyber tower', 'hitec city', 'hitech city']],
-    ['mad', 'Madhapur', 17.4490, 78.3930, 'r', ['madhapur']],
-    ['mnd', 'Mindspace', 17.4415, 78.3805, 'r', ['mindspace', 'mind space']],
-    ['ino', 'Inorbit', 17.4345, 78.3860, 'r', ['inorbit']],
-    ['bio', 'Biodiversity', 17.4275, 78.3745, 'b', ['biodiversity', 'bio diversity', 'bio-diversity']],
-    ['gac', 'Gachibowli', 17.4385, 78.3625, 'a', ['gachibowli']],
-    ['iii', 'IIIT', 17.4455, 78.3500, 'l', ['iiit']],
-    ['wip', 'Wipro Circle', 17.4265, 78.3420, 'a', ['wipro']],
-    ['nan', 'Nanakramguda', 17.4165, 78.3490, 'b', ['nanakramguda', 'financial district']],
-    ['kha', 'Khajaguda', 17.4170, 78.3660, 'br', ['khajaguda']],
-    ['r45', 'Road No. 45', 17.4255, 78.3985, 'b', ['road no 45', 'road no. 45', 'road number 45']],
-    ['ped', 'Peddamma Temple', 17.4385, 78.4060, 'r', ['peddamma']],
-    ['chk', 'Check Post', 17.4285, 78.4140, 'ar', ['check post', 'checkpost', 'jubilee hills']],
-    ['sha', 'Shaikpet', 17.4080, 78.3960, 'l', ['shaikpet', 'shaikpeta']],
-    ['tol', 'Tolichowki', 17.3985, 78.4140, 'b', ['tolichowki', 'toli chowki']],
-    ['meh', 'Mehdipatnam', 17.3950, 78.4390, 'b', ['mehdipatnam']],
-    ['pun', 'Punjagutta', 17.4270, 78.4480, 'b', ['punjagutta', 'panjagutta']]
-  ].map(([id, name, lat, lon, side, words]) => ({ id, name, lat, lon, side, words }));
+    ['miy', 'Miyapur', 'l', ['miyapur']],
+    ['jnt', 'JNTU', 'r', ['jntu', 'kphb', 'kukatpally']],
+    ['haf', 'Hafeezpet', 'l', ['hafeezpet']],
+    ['kot', 'Kothaguda', 'l', ['kothaguda', 'kondapur']],
+    ['cyb', 'Cyber Towers', 'ar', ['cyber towers', 'cyber tower', 'hitec city', 'hitech city']],
+    ['mad', 'Madhapur', 'r', ['madhapur']],
+    ['mnd', 'Mindspace', 'l', ['mindspace', 'mind space']],
+    ['ino', 'Inorbit', 'b', ['inorbit']],
+    ['bio', 'Biodiversity', 'l', ['biodiversity', 'bio diversity', 'bio-diversity']],
+    ['gac', 'Gachibowli', 'b', ['gachibowli']],
+    ['iii', 'IIIT', 'a', ['iiit']],
+    ['wip', 'Wipro Circle', 'a', ['wipro']],
+    ['nan', 'Nanakramguda', 'b', ['nanakramguda', 'financial district']],
+    ['kha', 'Khajaguda', 'r', ['khajaguda']],
+    ['r45', 'Road No. 45', 'b', ['road no 45', 'road no. 45', 'road number 45']],
+    ['ped', 'Peddamma Temple', 'ar', ['peddamma']],
+    ['chk', 'Check Post', 'r', ['check post', 'checkpost', 'jubilee hills']],
+    ['sha', 'Shaikpet', 'l', ['shaikpet', 'shaikpeta']],
+    ['tol', 'Tolichowki', 'b', ['tolichowki', 'toli chowki']],
+    ['meh', 'Mehdipatnam', 'b', ['mehdipatnam']],
+    ['pun', 'Punjagutta', 'b', ['punjagutta', 'panjagutta']]
+  ].map(([id, name, side, words]) => ({ id, name, side, words, lat: DATA.junctions[id][0], lon: DATA.junctions[id][1] }));
 
   // ---- Roads: from, to, name, usual rush-hour speed (km/h), words that identify the road itself ----
   const ROADS = [
@@ -55,27 +57,24 @@ const Engine = (() => {
     ['ped', 'chk', 'Jubilee Hills Road No. 36', 20],
     ['iii', 'gac', 'Old Mumbai Highway', 28],
     ['gac', 'bio', 'Old Mumbai Highway', 28],
-    ['bio', 'sha', 'Old Mumbai Highway', 28],
+    ['bio', 'kha', 'Old Mumbai Highway', 28],
+    ['kha', 'sha', 'Old Mumbai Highway', 28],
     ['sha', 'tol', 'Old Mumbai Highway', 24],
     ['tol', 'meh', 'Old Mumbai Highway', 22],
     ['iii', 'wip', 'ISB Road', 26],
     ['wip', 'nan', 'Financial District Road', 26],
-    ['gac', 'nan', 'ORR service road', 28],
     ['nan', 'kha', 'Khajaguda Road', 24],
-    ['kha', 'sha', 'Khajaguda Road', 22],
     ['sha', 'chk', 'Film Nagar Road', 18, ['film nagar', 'filmnagar']],
-    ['chk', 'pun', 'Banjara Hills Road No. 2', 20, ['road no 2', 'road no. 2', 'banjara hills']],
+    ['chk', 'pun', 'Banjara Hills roads', 20, ['banjara hills']],
     ['pun', 'meh', 'Masab Tank Road', 20, ['masab tank']]
   ].map(([a, b, name, kmh, words = []], i) => ({ i, a, b, name, kmh, words }));
 
   const node = Object.fromEntries(NODES.map(n => [n.id, n]));
   const links = {};            // 'a>b' -> road
+  const mins = {};             // 'a>b' -> usual minutes; the two directions can differ
   const next = {};             // a -> [b, ...]
   for (const r of ROADS) {
-    const A = node[r.a], B = node[r.b];
-    const dy = (A.lat - B.lat) * 110.6, dx = (A.lon - B.lon) * 111.3 * Math.cos(17.44 * Math.PI / 180);
-    r.km = Math.hypot(dx, dy) * WINDING;
-    r.min = r.km / r.kmh * 60;
+    for (const l of [r.a + '>' + r.b, r.b + '>' + r.a]) mins[l] = DATA.stretches[l].km / r.kmh * 60;
     links[r.a + '>' + r.b] = links[r.b + '>' + r.a] = r;
     (next[r.a] ||= []).push(r.b);
     (next[r.b] ||= []).push(r.a);
@@ -103,7 +102,7 @@ const Engine = (() => {
   // Minutes to get along a>b when entering at time t. A closed road means waiting for it to open.
   function cost(a, b, t, jams, { load = {}, slow = SLOW.car, by = 'car' } = {}) {
     const r = links[a + '>' + b];
-    const base = r.min * (1 + LOAD * (load[r.i] || 0));
+    const base = mins[a + '>' + b] * (1 + LOAD * (load[r.i] || 0));
     let worst = base;
     for (const j of jams) {
       if (!applies(j, by) || !j.links.has(a + '>' + b) || t < j.start || t >= j.end) continue;
@@ -390,6 +389,26 @@ const Engine = (() => {
     return { plans, jams, results, messages, boards };
   }
 
+  // One real trip, checked before setting off. trip: { from, to, leaves, by }
+  // kind: clear | small (affected, but not worth changing) | reroute | stay (delayed, and no other road is quicker)
+  function advise(trip, events) {
+    const cleared = id => Math.min(Infinity, ...events.filter(e => e.type === 'clear' && e.alert === id).map(e => e.t));
+    const alerts = events.filter(e => e.type === 'alert');
+    const jams = alerts.map(e => ({ event: e, links: placeLinks(e.place, e.way), level: e.level, who: e.who || 'all', start: e.t, end: Math.min(e.t + e.mins, cleared(e.id)) }));
+    const ctx = { slow: SLOW[trip.by], by: trip.by }, usual = quickest(trip.from, trip.to, trip.leaves);
+    const usualEta = walk(usual, trip.leaves).at(-1), stay = walk(usual, trip.leaves, jams, ctx), stayEta = stay.at(-1);
+    const hit = (l, t) => jams.filter(j => applies(j, trip.by) && j.links.has(l) && t >= j.start && t < j.end);
+    const hits = [...new Set(pairs(usual).flatMap((l, i) => hit(l, stay[i])))];
+    const out = { kind: 'clear', usual, after: usual, usualEta, stayEta, eta: stayEta, hits: hits.map(j => j.event), jams };
+    if (!hits.length) return out;
+    const path = quickest(trip.from, trip.to, trip.leaves, jams, ctx), eta = walk(path, trip.leaves, jams, ctx).at(-1);
+    if (path.join() !== usual.join() && stayEta - eta >= MIN_SAVING) return { ...out, kind: 'reroute', after: path, eta, saving: stayEta - eta, dir: directions(usual, path) };
+    return { ...out, kind: stayEta - usualEta < MIN_DELAY ? 'small' : 'stay' };
+  }
+
+  // The alert both pages start with.
+  const SAMPLE = [{ id: 1, t: T(8, 30), type: 'alert', place: 'r:' + links['mnd>bio'].i, way: 'ab', level: 'closed', mins: 60, who: 'all' }];
+
   const roadNames = path => pairs(path).map(l => links[l].name).filter((n, i, all) => n !== all[i - 1]);
 
   // The words on the phone, read before setting off. The full route is included because it has to be remembered.
@@ -411,6 +430,8 @@ const Engine = (() => {
     };
   }
 
-  return { NODES, ROADS, PEOPLE, node, links, quickest, walk, pairs, locate, placeLinks, placePath, placeName, readAlert, run, wording, directions, clock, MIN_SAVING, MIN_DELAY, LEAD, BOARD_LEAD };
+  const shape = l => DATA.stretches[l].line;   // [[lat, lon], ...] along the real road
+
+  return { shape, NODES, ROADS, PEOPLE, node, links, quickest, walk, pairs, locate, placeLinks, placePath, placeName, readAlert, run, advise, SAMPLE, roadNames, wording, directions, clock, MIN_SAVING, MIN_DELAY, LEAD, BOARD_LEAD };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

@@ -120,6 +120,7 @@ test('times along every plan always move forward', () => {
 
 test('reads plain-word alerts', () => {
   const read = s => E.readAlert(s, 510);
+  assert.equal(read('Khajaguda closed for 1 hour').place, 'n:kha');
   assert.deepEqual(read('Road closed from Mindspace towards Biodiversity junction due to pipeline work for 1 hour.'),
     { place: roadId('mnd', 'bio'), way: 'ab', level: 'closed', mins: 60, who: 'all' });
   assert.deepEqual(read('Vehicle breakdown on Cable Bridge towards Inorbit. Slow movement, 40 minutes.'),
@@ -129,7 +130,7 @@ test('reads plain-word alerts', () => {
   const detour = read('Shaikpet to Tolichowki blocked both sides. Please use Film Nagar road.');
   assert.equal(detour.place, roadId('sha', 'tol'));
   assert.equal(detour.way, 'both');
-  assert.equal(read('Gachibowli to Shaikpet closed').place, 'p:gac-bio-sha');
+  assert.equal(read('Gachibowli to Shaikpet closed').place, 'p:gac-bio-kha-sha');
   assert.deepEqual(read('Wear a helmet'), { place: null, way: 'both', level: null, mins: null, who: 'all' });
 });
 
@@ -157,4 +158,75 @@ test('works out who an alert is for', () => {
   assert.equal(who('Two-wheeler accident at Gachibowli, slow traffic'), 'all slow');
   assert.equal(who('Road closed at Mindspace after a bike accident'), 'all closed');
   assert.equal(who('Heavy vehicles not allowed at Gachibowli'), 'all null');
+});
+
+test('every stretch has a real distance and shape, both ways', () => {
+  const metres = (p, q) => Math.hypot((p[0] - q[0]) * 110600, (p[1] - q[1]) * 106200);
+  for (const l in E.links) {
+    const [a, b] = l.split('>').map(id => [E.node[id].lat, E.node[id].lon]), line = E.shape(l);
+    const drawn = line.slice(1).reduce((s, p, i) => s + metres(line[i], p), 0) / 1000, km = require('./roads-data.js').stretches[l].km;
+    assert(metres(line[0], a) < 5 && metres(line.at(-1), b) < 5, l);
+    assert(km >= metres(a, b) / 1000 * 0.98 && km < metres(a, b) / 1000 * 2.1, l + ' ' + km);
+    assert(Math.abs(drawn - km) / km < 0.08, l + ' drawn ' + drawn + ' measured ' + km);
+  }
+});
+
+// ---- Live traffic ----
+const T = require('./traffic.js');
+const flow = change => T.check('test-key', { get: T.sampleGet(change) });
+
+test('normal traffic suggests nothing, and every road direction is read', async () => {
+  const r = await flow({});
+  assert.deepEqual(r, { read: 52, total: 52, slow: [] });
+});
+
+test('slow and closed roads are suggested, closed first', async () => {
+  const road = l => 'r:' + E.links[l].i, r = await flow();
+  assert.deepEqual(r.slow.map(s => [s.place, s.way, s.level]), [[road('sha>tol'), 'ab', 'closed'], [road('mnd>bio'), 'ab', 'slow'], [road('cyb>mad'), 'both', 'slow']]);
+});
+
+test('unsure readings, other roads and the opposite direction are ignored', async () => {
+  const bad = { currentSpeed: 2 };
+  assert.equal((await flow({ 'mnd>bio': { ...bad, confidence: 0.2 } })).slow.length, 0);
+  const p = T.points().find(q => q.link === 'mnd>bio');
+  const seg = (dLat, from, to) => ({ coordinates: { coordinate: [from, to].map(k => ({ latitude: p.lat + dLat + p.dir[1] * k / 110600, longitude: p.lon + p.dir[0] * k / 106200 })) } });
+  assert.equal(T.matches(p, seg(0, -100, 100)), true);
+  assert.equal(T.matches(p, seg(0, 100, -100)), false);
+  assert.equal(T.matches({ ...p, lat: p.lat + 0.01 }, seg(0, -100, 100)), false);
+  assert.equal(T.matches(p, {}), false);
+});
+
+test('a refused key stops the check, and no error shows the key', async () => {
+  let calls = 0;
+  await assert.rejects(T.check('secret-key', { get: async () => { calls++; return { ok: false, status: 403 }; } }), e => e.friendly && !/secret-key/.test(e.message));
+  assert(calls <= 5);
+  await assert.rejects(T.check('secret-key', { get: async url => { throw new Error('failed ' + url); } }), e => e.friendly && !/secret-key/.test(e.message));
+});
+
+// ---- One rider's own trip ----
+test('trip advice is never worse than the usual way, for every trip', () => {
+  const kinds = {};
+  for (const place of [...E.ROADS.map(r => 'r:' + r.i), 'n:gac', 'n:cyb']) for (const level of ['closed', 'slow']) {
+    const ev = [alert({ place, level, t: 510 })];
+    for (const from of E.NODES) for (const to of E.NODES) {
+      if (from === to) continue;
+      const a = E.advise({ from: from.id, to: to.id, leaves: 515, by: 'bike' }, ev);
+      kinds[a.kind] = (kinds[a.kind] || 0) + 1;
+      assert(a.eta <= a.stayEta + 1e-9);
+      if (a.kind === 'clear') { assert.equal(a.hits.length, 0); assert.equal(a.eta, a.usualEta); } else assert(a.hits.length);
+      if (a.kind === 'reroute') assert(a.saving >= E.MIN_SAVING && a.after.join() !== a.usual.join());
+      if (a.kind === 'small') assert(a.eta - a.usualEta < E.MIN_DELAY);
+    }
+  }
+  for (const k of ['clear', 'small', 'reroute', 'stay']) assert(kinds[k] > 0, k);
+});
+
+test('trip advice respects time, vehicle and a road that reopened', () => {
+  const kind = (t, ev) => E.advise({ from: 'cyb', to: 'sha', leaves: 515, by: 'bike', ...t }, ev).kind, s = E.SAMPLE;
+  assert.equal(kind({}, s), 'reroute');
+  assert.equal(kind({ leaves: 600 }, s), 'clear');
+  assert.equal(kind({}, [{ ...s[0], who: 'car' }]), 'clear');
+  assert.equal(kind({ by: 'car' }, [{ ...s[0], who: 'car' }]), 'reroute');
+  assert.equal(kind({}, [...s, { type: 'clear', alert: 1, t: 512 }]), 'clear');
+  assert.equal(kind({}, []), 'clear');
 });
