@@ -1,5 +1,7 @@
 // Route-alert engine: road network, sample commuters, alert reading, matching and rerouting.
 // Times are minutes after midnight. No DOM here, so test.js can run it in Node.
+// Older phone browsers lack .at()
+if (![].at) Object.defineProperty(Array.prototype, "at", { value(i) { return this[i < 0 ? this.length + i : i]; } });
 const Engine = (() => {
   // ---- Settings worth tuning ----
   const MIN_SAVING = 3;     // suggest another road only if it saves at least this many minutes
@@ -94,14 +96,17 @@ const Engine = (() => {
   ].map(([name, from, to, leaves], id) => ({ id, name, from, to, leaves, by: BIKES.includes(name) ? 'bike' : 'car' }));
 
   // ---- Travel time ----
-  // ctx: { load: detours already given out per road, slow: how much a slow road holds this person up }.
+  // An alert can be for everyone ('all'), or only for 'bike' or 'car'.
+  const applies = (jam, by) => !jam.who || jam.who === 'all' || jam.who === by;
+
+  // ctx: { load: detours already given out per road, slow: how much a slow road holds this person up, by: their vehicle }.
   // Minutes to get along a>b when entering at time t. A closed road means waiting for it to open.
-  function cost(a, b, t, jams, { load = {}, slow = SLOW.car } = {}) {
+  function cost(a, b, t, jams, { load = {}, slow = SLOW.car, by = 'car' } = {}) {
     const r = links[a + '>' + b];
     const base = r.min * (1 + LOAD * (load[r.i] || 0));
     let worst = base;
     for (const j of jams) {
-      if (!j.links.has(a + '>' + b) || t < j.start || t >= j.end) continue;
+      if (!applies(j, by) || !j.links.has(a + '>' + b) || t < j.start || t >= j.end) continue;
       const wait = j.end - t + base;
       worst = Math.max(worst, j.level === 'closed' ? wait : Math.min(base * slow, wait));
     }
@@ -208,7 +213,16 @@ const Engine = (() => {
       else { place = 'p:' + quickest(a, b, 0).join('-'); if (oneWay) way = 'ab'; }
     } else if (spots.length === 1) place = 'n:' + spots[0].id;
 
-    const level = /\b(closed|blocked|block|closure|no entry|not allowed|shut|impassable|stopped)\b/.test(s) ? 'closed'
+    // Who it is for. "Two-wheelers not allowed" is bikes only; "closed except two-wheelers" is cars only.
+    const BIKE = '(?:(?:two|2)[- ]?wheelers?|motor ?cycles?|motor ?bikes?|bikes?)', CAR = '(?:(?:four|4)[- ]?wheelers?|cars?)';
+    const BAN = '(?:not allowed|not permitted|banned|prohibited|barred)';
+    const barred = v => new RegExp(`\\b(?:closed|shut|banned|prohibited|no entry|not allowed) (?:only )?(?:for|to) ${v}\\b|\\b${v} (?:are |is |will be )?${BAN}|\\bno ${v}\\b`).test(s);
+    const spared = v => new RegExp(`\\bexcept(?: for)? ${v}\\b|\\bonly ${v} (?:are |will be )?allowed|\\b${v} only allowed`).test(s);
+    const who = barred(BIKE) && !barred(CAR) ? 'bike' : barred(CAR) && !barred(BIKE) ? 'car' : spared(BIKE) ? 'car' : spared(CAR) ? 'bike' : 'all';
+    // A ban on lorries is not a closure for the people here, so leave that for a person to decide.
+    const lorries = who === 'all' && new RegExp(`\\b(?:heavy|goods|lorry|lorries|trucks?)\\b[^.]*${BAN}|${BAN}[^.]*\\b(?:heavy|goods|lorry|lorries|trucks?)\\b`).test(s);
+
+    const level = lorries ? null : who !== 'all' ? 'closed' : /\b(closed|blocked|block|closure|no entry|not allowed|banned|prohibited|shut|impassable|stopped)\b/.test(s) ? 'closed'
       : /\b(slow|heavy|congestion|congested|water ?logging|water ?logged|breakdown|broken down|break down|accident|moving slowly|delay|delays|jam)\b/.test(s) ? 'slow' : null;
 
     let mins = null, m;
@@ -219,7 +233,7 @@ const Engine = (() => {
       if (!m[3] && end <= now) end += 720;
       if (end > now) mins = end - now;
     }
-    return { place, way, level, mins };
+    return { place, way, level, mins, who };
   }
 
   // ---- Who gets told ----
@@ -238,7 +252,7 @@ const Engine = (() => {
     return { turnAt: newPath[i], roads, rejoin: rejoin && rejoin !== newPath.at(-1) ? rejoin : null };
   }
 
-  // Replay every event up to `now`. events: {id, t, type:'alert', place, way, level, mins} or {t, type:'clear', alert:id}
+  // Replay every event up to `now`. events: {id, t, type:'alert', place, way, level, mins, who} or {t, type:'clear', alert:id}
   // The rule throughout: a phone is only used before its owner sets off. It stays silent once they are moving.
   // Each alert gets one row per commuter: reroute | stay (told by phone), due (will be told before leaving),
   // road (affected but already moving, so not messaged) or none (not affected).
@@ -258,7 +272,7 @@ const Engine = (() => {
         const usual = new Set(pairs(pl.usual));
         for (const l of pairs(pl.path)) if (!usual.has(l)) load[links[l].i] = (load[links[l].i] || 0) + 1;
       });
-      return { load, slow: SLOW[PEOPLE[id].by] };
+      return { load, slow: SLOW[PEOPLE[id].by], by: PEOPLE[id].by };
     };
 
     // What is still ahead of a commuter, and when they'd get to each junction by keeping to their route.
@@ -269,7 +283,7 @@ const Engine = (() => {
       if (pos.state === 'driving') {
         k = pos.i + 1;
         const a = pl.path[pos.i], b = pl.path[k];
-        caught = jams.find(j => j.links.has(a + '>' + b) && t >= j.start && t < j.end) || null;
+        caught = jams.find(j => applies(j, ctx.by) && j.links.has(a + '>' + b) && t >= j.start && t < j.end) || null;
         start = caught || freed ? t + (1 - pos.f) * cost(a, b, t, jams, ctx) : pl.at[k];
       }
       const rest = pl.path.slice(k);
@@ -305,12 +319,13 @@ const Engine = (() => {
       queue.splice(queue.indexOf(e), 1);
 
       if (e.type === 'alert') {
-        const jam = { id: e.id, links: placeLinks(e.place, e.way), level: e.level, start: e.t, end: e.t + e.mins };
+        const jam = { id: e.id, links: placeLinks(e.place, e.way), level: e.level, who: e.who || 'all', start: e.t, end: e.t + e.mins };
         jams.push(jam);
         const rows = results[e.id] = [], onRoad = [];
-        for (const { id, leaves } of PEOPLE) {
+        for (const { id, leaves, by } of PEOPLE) {
           const pl = plans[id], a = ahead(id, e.t), row = { id, kind: 'none', why: '' };
           rows.push(row);
+          if (!applies(jam, by)) { row.why = jam.who === 'bike' ? 'Applies to bikes only' : 'Applies to cars only'; continue; }
           if (!a) { row.why = 'Already arrived'; continue; }
           if (a.caught === jam) { row.kind = 'road'; row.stuck = true; commit(id, a); continue; }
           const first = firstHit(a, jam);
@@ -379,10 +394,10 @@ const Engine = (() => {
 
   // The words on the phone, read before setting off. The full route is included because it has to be remembered.
   function wording(m, event) {
-    const spot = placeName(event.place), closed = event.level === 'closed';
+    const spot = placeName(event.place), closed = event.level === 'closed', to = event.who === 'bike' ? ' to bikes' : event.who === 'car' ? ' to cars' : '';
     const full = 'Full route: ' + roadNames(m.after).join(', ') + '.';
-    if (m.kind === 'clear') return { title: spot + ' is clear', body: 'You can go back to your quicker route.', full, foot: 'Arrive about ' + clock(m.eta) };
-    const title = spot + (closed ? ' is closed' : ' is slow');
+    if (m.kind === 'clear') return { title: spot + ' is open again', body: 'You can go back to your quicker route.', full, foot: 'Arrive about ' + clock(m.eta) };
+    const title = spot + (closed ? ' is closed' + to : ' is slow');
     if (m.kind === 'stay') return {
       title, body: 'No other road is quicker today. Expect about ' + Math.round(m.eta - m.usualEta) + ' min extra on your usual route.', full,
       foot: 'Arrive about ' + clock(m.eta)

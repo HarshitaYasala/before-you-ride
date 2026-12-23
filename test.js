@@ -121,14 +121,40 @@ test('times along every plan always move forward', () => {
 test('reads plain-word alerts', () => {
   const read = s => E.readAlert(s, 510);
   assert.deepEqual(read('Road closed from Mindspace towards Biodiversity junction due to pipeline work for 1 hour.'),
-    { place: roadId('mnd', 'bio'), way: 'ab', level: 'closed', mins: 60 });
+    { place: roadId('mnd', 'bio'), way: 'ab', level: 'closed', mins: 60, who: 'all' });
   assert.deepEqual(read('Vehicle breakdown on Cable Bridge towards Inorbit. Slow movement, 40 minutes.'),
-    { place: roadId('ino', 'r45'), way: 'ba', level: 'slow', mins: 40 });
+    { place: roadId('ino', 'r45'), way: 'ba', level: 'slow', mins: 40, who: 'all' });
   assert.deepEqual(read('Waterlogging at Gachibowli, traffic moving slowly till 10 am'),
-    { place: 'n:gac', way: 'both', level: 'slow', mins: 90 });
+    { place: 'n:gac', way: 'both', level: 'slow', mins: 90, who: 'all' });
   const detour = read('Shaikpet to Tolichowki blocked both sides. Please use Film Nagar road.');
   assert.equal(detour.place, roadId('sha', 'tol'));
   assert.equal(detour.way, 'both');
   assert.equal(read('Gachibowli to Shaikpet closed').place, 'p:gac-bio-sha');
-  assert.deepEqual(read('Wear a helmet'), { place: null, way: 'both', level: null, mins: null });
+  assert.deepEqual(read('Wear a helmet'), { place: null, way: 'both', level: null, mins: null, who: 'all' });
+});
+
+test('a bikes-only closure alerts riders and leaves car drivers alone', () => {
+  for (const r of E.ROADS) for (const who of ['bike', 'car']) {
+    const place = 'r:' + r.i, base = E.run([], 640), only = E.run([alert({ place, who })], 640), everyone = E.run([alert({ place })], 640);
+    for (const p of E.PEOPLE) {
+      const row = only.results[1][p.id];
+      if (p.by !== who) {
+        assert.equal(row.kind, 'none');
+        assert(!only.messages.some(m => m.id === p.id));
+        assert.deepEqual(only.plans[p.id], base.plans[p.id]);
+      } else if (everyone.results[1][p.id].kind === 'road') assert.equal(row.kind, 'road');
+    }
+  }
+});
+
+test('works out who an alert is for', () => {
+  const who = s => { const a = E.readAlert(s, 510); return a.who + ' ' + a.level; };
+  assert.equal(who('Two-wheelers not allowed on Durgam Cheruvu Cable Bridge tonight'), 'bike closed');
+  assert.equal(who('Gachibowli flyover closed for 2 wheelers'), 'bike closed');
+  assert.equal(who('Motorcycles are prohibited at Mindspace'), 'bike closed');
+  assert.equal(who('Film Nagar Road closed to cars'), 'car closed');
+  assert.equal(who('Film Nagar Road closed for all vehicles except two-wheelers'), 'car closed');
+  assert.equal(who('Two-wheeler accident at Gachibowli, slow traffic'), 'all slow');
+  assert.equal(who('Road closed at Mindspace after a bike accident'), 'all closed');
+  assert.equal(who('Heavy vehicles not allowed at Gachibowli'), 'all null');
 });

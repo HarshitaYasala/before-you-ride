@@ -10,7 +10,7 @@ Traffic police announce closures, but few people see them in time. Many people i
 
 ## How it works
 
-1. Someone enters a traffic alert in plain words. The demo reads the road, direction, closed or slow, and how long. A person checks it before sending.
+1. Someone enters a traffic alert in plain words. The demo reads the road, direction, closed or slow, how long, and whether it is only for bikes or cars. A person checks it before sending.
 2. It finds the people whose route and time the alert affects.
 3. What happens next depends on where they are:
    - **Not left yet:** a phone alert 10 minutes before leaving, with another route if one is quicker.
