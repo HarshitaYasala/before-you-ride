@@ -10,11 +10,16 @@ const J = {
   bio: [17.4288, 78.37494], gac: [17.43944, 78.36378], iii: [17.44501, 78.35272], wip: [17.42588, 78.34068],
   nan: [17.41695, 78.34607], kha: [17.42265, 78.38173], r45: [17.42764, 78.40554], ped: [17.43065, 78.40837],
   chk: [17.42656, 78.41555], sha: [17.40788, 78.40129], tol: [17.39876, 78.41561], meh: [17.3947, 78.43954],
-  pun: [17.42673, 78.45261]
+  pun: [17.42673, 78.45261],
+  kuk: [17.48402, 78.41253], moo: [17.47558, 78.42364], err: [17.45614, 78.4341], amp: [17.4367, 78.44411],
+  bal: [17.4668, 78.44588], idp: [17.48795, 78.45027], bow: [17.46386, 78.47267], beg: [17.44478, 78.46681],
+  par: [17.4432, 78.48742], sec: [17.4345, 78.5000], mar: [17.44816, 78.50869], tar: [17.42684, 78.53117]
 };
 const PAIRS = ['miy-jnt', 'miy-haf', 'haf-kot', 'jnt-cyb', 'kot-cyb', 'kot-gac', 'cyb-mad', 'cyb-mnd', 'mnd-bio', 'mnd-ino', 'ino-r45',
   'r45-chk', 'mad-ped', 'ped-chk', 'iii-gac', 'gac-bio', 'bio-kha', 'kha-sha', 'sha-tol', 'tol-meh', 'iii-wip', 'wip-nan',
-  'nan-kha', 'sha-chk', 'chk-pun', 'pun-meh'].map(p => p.split('-'));
+  'nan-kha', 'sha-chk', 'chk-pun', 'pun-meh',
+  'jnt-kuk', 'kuk-moo', 'moo-err', 'err-amp', 'amp-pun', 'moo-bal', 'bal-idp', 'bal-bow', 'bal-amp', 'bow-par', 'amp-beg', 'beg-par',
+  'par-sec', 'par-mar', 'sec-mar', 'sec-tar', 'mar-tar'].map(p => p.split('-'));
 const SNAP = 90;            // metres: carriageways this close to a junction count as part of it
 const WIDE = { kha: 150 };  // junctions spread over a larger area
 // Prefer bigger roads. Expressways are left out: two-wheelers are banned on them.
@@ -24,7 +29,7 @@ const metres = (a, b) => Math.hypot((a[0] - b[0]) * 110600, (a[1] - b[1]) * 1062
 
 async function load() {
   if (process.argv[2]) return JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-  const q = '[out:json][timeout:50];way[highway~"^(trunk|primary|secondary|tertiary|unclassified)(_link)?$"](17.385,78.325,17.510,78.465);out body;>;out skel qt;';
+  const q = '[out:json][timeout:50];way[highway~"^(trunk|primary|secondary|tertiary|unclassified)(_link)?$"](17.385,78.325,17.515,78.555);out body;>;out skel qt;';
   const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: q }), headers: { 'User-Agent': 'road-data-build/1.0' } });
   if (!r.ok) throw new Error('OpenStreetMap download failed: ' + r.status);
   return r.json();

@@ -17,7 +17,7 @@ const Engine = (() => {
   // ---- Junctions: id, name, label side on the map, words that identify it in an alert ----
   const NODES = [
     ['miy', 'Miyapur', 'l', ['miyapur']],
-    ['jnt', 'JNTU', 'r', ['jntu', 'kphb', 'kukatpally']],
+    ['jnt', 'JNTU', 'r', ['jntu', 'kphb']],
     ['haf', 'Hafeezpet', 'l', ['hafeezpet']],
     ['kot', 'Kothaguda', 'l', ['kothaguda', 'kondapur']],
     ['cyb', 'Cyber Towers', 'ar', ['cyber towers', 'cyber tower', 'hitec city', 'hitech city']],
@@ -36,7 +36,19 @@ const Engine = (() => {
     ['sha', 'Shaikpet', 'l', ['shaikpet', 'shaikpeta']],
     ['tol', 'Tolichowki', 'b', ['tolichowki', 'toli chowki']],
     ['meh', 'Mehdipatnam', 'b', ['mehdipatnam']],
-    ['pun', 'Punjagutta', 'b', ['punjagutta', 'panjagutta']]
+    ['pun', 'Punjagutta', 'b', ['punjagutta', 'panjagutta']],
+    ['kuk', 'Kukatpally', 'r', ['kukatpally']],
+    ['moo', 'Moosapet', 'l', ['moosapet', 'y junction']],
+    ['err', 'Erragadda', 'l', ['erragadda']],
+    ['amp', 'Ameerpet', 'l', ['ameerpet', 'sr nagar', 's r nagar']],
+    ['bal', 'Balanagar', 'a', ['balanagar', 'bala nagar']],
+    ['idp', 'IDPL', 'r', ['idpl']],
+    ['bow', 'Bowenpally', 'a', ['bowenpally', 'bowenpalli', 'bowinpally']],
+    ['beg', 'Begumpet', 'b', ['begumpet']],
+    ['par', 'Paradise', 'a', ['paradise']],
+    ['sec', 'Secunderabad', 'b', ['secunderabad']],
+    ['mar', 'Marredpally', 'r', ['marredpally', 'maredpally', 'marredpalli', 'marredpaly']],
+    ['tar', 'Tarnaka', 'b', ['tarnaka']]
   ].map(([id, name, side, words]) => ({ id, name, side, words, lat: DATA.junctions[id][0], lon: DATA.junctions[id][1] }));
 
   // ---- Roads: from, to, name, usual rush-hour speed (km/h), words that identify the road itself ----
@@ -66,7 +78,25 @@ const Engine = (() => {
     ['nan', 'kha', 'Khajaguda Road', 24],
     ['sha', 'chk', 'Film Nagar Road', 18, ['film nagar', 'filmnagar']],
     ['chk', 'pun', 'Banjara Hills roads', 20, ['banjara hills']],
-    ['pun', 'meh', 'Masab Tank Road', 20, ['masab tank']]
+    ['pun', 'meh', 'Masab Tank Road', 20, ['masab tank']],
+    // Added later. Keep adding at the end: saved alerts remember a road by its position in this list.
+    ['jnt', 'kuk', 'Mumbai Highway (NH 65)', 22],
+    ['kuk', 'moo', 'Mumbai Highway (NH 65)', 22],
+    ['moo', 'err', 'Mumbai Highway (NH 65)', 24],
+    ['err', 'amp', 'Mumbai Highway (NH 65)', 20],
+    ['amp', 'pun', 'Ameerpet–Punjagutta Road', 18],
+    ['moo', 'bal', 'Moosapet–Balanagar Road', 22],
+    ['bal', 'idp', 'Jeedimetla Main Road', 22],
+    ['bal', 'bow', 'Balanagar Main Road', 24],
+    ['bal', 'amp', 'Fatehnagar Road', 18, ['fatehnagar', 'fateh nagar', 'balkampet']],
+    ['bow', 'par', 'Bowenpally–Paradise Road', 24],
+    ['amp', 'beg', 'Ameerpet–Begumpet Road', 20],
+    ['beg', 'par', 'Sardar Patel Road', 24, ['rasoolpura']],
+    ['par', 'sec', 'Sarojini Devi Road', 18, ['sarojini devi', 'sd road', 's d road']],
+    ['par', 'mar', 'Sardar Patel Road', 20],
+    ['sec', 'mar', 'Secunderabad–Marredpally Road', 18],
+    ['sec', 'tar', 'Chilkalguda Road', 20, ['chilkalguda', 'chilakalguda', 'sitaphalmandi']],
+    ['mar', 'tar', 'Rail Nilayam Road', 20, ['rail nilayam']]
   ].map(([a, b, name, kmh, words = []], i) => ({ i, a, b, name, kmh, words }));
 
   const node = Object.fromEntries(NODES.map(n => [n.id, n]));
@@ -82,7 +112,7 @@ const Engine = (() => {
 
   // ---- Sample commuters (invented): name, from, to, leaves at ----
   const T = (h, m) => h * 60 + m;
-  const BIKES = ['Ravi', 'Sowmya', 'Imran', 'Kiran', 'Naveen', 'Suresh', 'Farah', 'Teja', 'Mahesh', 'Yusuf', 'Swathi', 'Vamsi', 'Zainab', 'Nikhil'];
+  const BIKES = ['Ravi', 'Sowmya', 'Imran', 'Kiran', 'Naveen', 'Suresh', 'Farah', 'Teja', 'Mahesh', 'Yusuf', 'Swathi', 'Vamsi', 'Zainab', 'Nikhil', 'Arjun', 'Kavya', 'Sameer', 'Deepa'];
   const PEOPLE = [
     ['Ravi', 'jnt', 'bio', T(8, 25)], ['Sowmya', 'cyb', 'sha', T(8, 32)], ['Imran', 'meh', 'mnd', T(8, 10)],
     ['Lakshmi', 'miy', 'gac', T(8, 15)], ['Kiran', 'jnt', 'nan', T(8, 20)], ['Ayesha', 'tol', 'cyb', T(8, 22)],
@@ -91,7 +121,9 @@ const Engine = (() => {
     ['Mahesh', 'sha', 'mnd', T(8, 38)], ['Priya', 'haf', 'nan', T(8, 26)], ['Yusuf', 'pun', 'cyb', T(8, 24)],
     ['Swathi', 'cyb', 'tol', T(8, 45)], ['Rahul', 'iii', 'mnd', T(8, 33)], ['Keerthi', 'gac', 'chk', T(8, 36)],
     ['Vamsi', 'jnt', 'chk', T(8, 12)], ['Zainab', 'tol', 'wip', T(8, 30)], ['Bhargav', 'miy', 'bio', T(9, 0)],
-    ['Meena', 'mnd', 'meh', T(8, 50)], ['Harish', 'mad', 'pun', T(8, 34)], ['Nikhil', 'mnd', 'sha', T(8, 24)]
+    ['Meena', 'mnd', 'meh', T(8, 50)], ['Harish', 'mad', 'pun', T(8, 34)], ['Nikhil', 'mnd', 'sha', T(8, 24)],
+    ['Arjun', 'idp', 'amp', T(8, 36)], ['Kavya', 'mar', 'beg', T(8, 42)], ['Sameer', 'sec', 'bal', T(8, 25)],
+    ['Deepa', 'kuk', 'pun', T(8, 38)], ['Joseph', 'tar', 'amp', T(8, 30)], ['Lavanya', 'bow', 'cyb', T(8, 20)]
   ].map(([name, from, to, leaves], id) => ({ id, name, from, to, leaves, by: BIKES.includes(name) ? 'bike' : 'car' }));
 
   // ---- Travel time ----

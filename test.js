@@ -177,7 +177,7 @@ const flow = change => T.check('test-key', { get: T.sampleGet(change) });
 
 test('normal traffic suggests nothing, and every road direction is read', async () => {
   const r = await flow({});
-  assert.deepEqual(r, { read: 52, total: 52, slow: [] });
+  assert.deepEqual(r, { read: Object.keys(E.links).length, total: Object.keys(E.links).length, slow: [] });
 });
 
 test('slow and closed roads are suggested, closed first', async () => {
@@ -229,4 +229,17 @@ test('trip advice respects time, vehicle and a road that reopened', () => {
   assert.equal(kind({ by: 'car' }, [{ ...s[0], who: 'car' }]), 'reroute');
   assert.equal(kind({}, [...s, { type: 'clear', alert: 1, t: 512 }]), 'clear');
   assert.equal(kind({}, []), 'clear');
+});
+
+test('the newer places connect to everywhere and are understood in alerts', () => {
+  const added = ['kuk', 'moo', 'err', 'amp', 'bal', 'idp', 'bow', 'beg', 'par', 'sec', 'mar', 'tar'];
+  for (const a of added) for (const n of E.NODES) if (n.id !== a) for (const [from, to] of [[a, n.id], [n.id, a]]) {
+    const trip = E.advise({ from, to, leaves: 510, by: 'bike' }, []);
+    assert(trip.usual[0] === from && trip.usual.at(-1) === to && trip.eta > 510 && trip.eta < 640, from + '>' + to + ' ' + trip.eta);
+  }
+  const read = s => { const a = E.readAlert(s, 510); return [a.place, a.level]; };
+  assert.deepEqual(read('Road closed at Marredpally for 1 hour'), ['n:mar', 'closed']);
+  assert.deepEqual(read('Kukatpally slow traffic'), ['n:kuk', 'slow']);
+  assert.deepEqual(read('Balanagar to IDPL road blocked, 2 hours'), ['r:' + E.links['bal>idp'].i, 'closed']);
+  assert.deepEqual(read('Waterlogging from Paradise to Secunderabad'), ['r:' + E.links['par>sec'].i, 'slow']);
 });

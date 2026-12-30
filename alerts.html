@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Before You Ride: alert page</title>
-<meta name="claude:search" content="A traffic alert simulator for west Hyderabad. Someone enters a police alert about a closed or slow road, and the page messages only the sample bike and car commuters it affects who have not set off yet. Phones stay silent on the move, and it marks the junction where a sign board or officer would help people already riding. It has a blue road-sign style map, a clock to play, an alert form and a phone preview. Also a rerouting demo or road closure notifier.">
+<meta name="claude:search" content="A traffic alert simulator for Hyderabad and Secunderabad. Someone enters a police alert about a closed or slow road, and the page messages only the sample bike and car commuters it affects who have not set off yet. Phones stay silent on the move, and it marks the junction where a sign board or officer would help people already riding. It has a blue road-sign style map, a clock to play, an alert form and a phone preview. Also a rerouting demo or road closure notifier.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -19,7 +19,7 @@
 <div class="sign"><div class="top">
   <section aria-label="Map">
     <p class="key" id="key"></p>
-    <svg id="map" role="group" aria-label="Diagram of main roads in west Hyderabad with commuters on them"></svg>
+    <svg id="map" role="group" aria-label="Diagram of main roads in Hyderabad and Secunderabad with commuters on them"></svg>
     <p class="credit">Road shapes and distances © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
     <div class="time">
       <output id="clock" for="now"></output>
@@ -77,7 +77,7 @@
 <div class="wrap"><details>
   <summary>How the estimates work</summary>
   <ul>
-    <li>The map shows 21 junctions and the main roads between them. Positions, shapes and distances come from OpenStreetMap, measured separately in each direction. Smaller roads are left out.</li>
+    <li>The map shows 33 junctions and the main roads between them. Positions, shapes and distances come from OpenStreetMap, measured separately in each direction. Smaller roads are left out.</li>
     <li>Travel time is that distance divided by an assumed rush-hour speed for each road. It isn’t live traffic.</li>
     <li>A slow road is assumed to take three times as long by car and one and a half times as long by bike. A closed road means waiting until it is expected to open, for both. Expressways that ban two-wheelers are left out for everyone. Other two-wheeler bans count only if OpenStreetMap has them.</li>
     <li>An alert can be for everyone, bikes only or cars only. Anyone it doesn’t apply to gets no message and keeps their route.</li>
